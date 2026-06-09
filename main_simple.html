@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Angry Molly - Main</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #E82020; display: flex; justify-content: center; align-items: center; }
+#canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const W = 1080, H = 1920;
+canvas.width = W; canvas.height = H;
+
+function resize() {
+  const r = W / H;
+  let vw = window.innerWidth, vh = window.innerHeight;
+  if (vw / vh > r) { vw = vh * r; } else { vh = vw / r; }
+  canvas.style.width = vw + 'px';
+  canvas.style.height = vh + 'px';
+}
+resize();
+window.addEventListener('resize', resize);
+
+const C = { bg: '#E82020', black: '#0A0A0A', white: '#FFFFFF', cream: '#FFF5D0', yellow: '#FFE030', orangeY: '#FFAA20', deepRed: '#CC1020' };
+const vinylCX = W / 2, vinylCY = H * 0.46, vinylR = 520, labelR = 230;
+let vinylAngle = 0, vinylSpeed = 0, isHovering = false, isPlaying = false;
+
+// Draw vinyl disc
+function drawVinyl() {
+  ctx.save();
+  ctx.translate(vinylCX, vinylCY);
+  ctx.rotate(vinylAngle);
+  
+  // Black disc
+  ctx.beginPath(); ctx.arc(0, 0, vinylR, 0, Math.PI * 2);
+  ctx.fillStyle = C.black; ctx.fill();
+  ctx.strokeStyle = C.black; ctx.lineWidth = 6; ctx.stroke();
+
+  // Grooves
+  for (let g = vinylR - 18; g > labelR + 10; g -= 5) {
+    ctx.strokeStyle = `rgba(255,255,255,${g % 10 < 5 ? 0.12 : 0.06})`;
+    ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, g, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Label
+  ctx.beginPath(); ctx.arc(0, 0, labelR, 0, Math.PI * 2);
+  ctx.fillStyle = C.deepRed; ctx.fill();
+  ctx.strokeStyle = C.white; ctx.lineWidth = 4; ctx.stroke();
+
+  // Center hole
+  ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2);
+  ctx.fillStyle = '#1A0505'; ctx.fill();
+
+  ctx.restore();
+}
+
+// Draw title
+function drawTitle() {
+  ctx.font = 'bold 72px Impact, Arial Black, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = C.black; ctx.fillText('ANGRY MOLLY', W/2, 120);
+  ctx.fillStyle = C.cream; ctx.fillText('ANGRY MOLLY', W/2, 118);
+  ctx.font = 'bold 28px Arial Black';
+  ctx.fillStyle = C.yellow; ctx.fillText('ORIGINAL FIRE XL', W/2, 175);
+}
+
+// Render loop
+function render() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+  
+  drawVinyl();
+  drawTitle();
+  
+  // Rotate vinyl
+  if (isPlaying) vinylSpeed = 0.025;
+  else vinylSpeed = isHovering ? 0.008 : 0;
+  vinylAngle += vinylSpeed;
+  
+  requestAnimationFrame(render);
+}
+
+// Mouse/touch
+canvas.addEventListener('mousemove', e => {
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (W / r.width);
+  const y = (e.clientY - r.top) * (H / r.height);
+  isHovering = Math.hypot(x - vinylCX, y - vinylCY) < vinylR;
+  canvas.style.cursor = isHovering ? 'pointer' : 'default';
+});
+
+canvas.addEventListener('click', () => { if (isHovering) isPlaying = !isPlaying; });
+
+// Start now!
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Angry Molly 20th - Heart Fire</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #000;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  overflow: hidden;
+  font-family: 'Arial Black', Arial, sans-serif;
+}
+#canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+// ═══════════════════════════════════════════════
+// ANGRY MOLLY 20th ANNIVERSARY - HEART FIRE LOOP
+// 竖屏 9:16 | 24fps | 8s loop | H5 Loading Screen
+// ═══════════════════════════════════════════════
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+const BW = 405, BH = 720;
+canvas.width = BW; canvas.height = BH;
+
+function resize() {
+  const r = BW / BH;
+  let w = window.innerWidth, h = window.innerHeight;
+  if (w / h > r) { w = h * r; } else { h = w / r; }
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── Colors ──
+const COL = {
+  bg: '#000000',
+  red1: '#8B0000',   // deep red
+  red2: '#CC2200',   // fire red
+  red3: '#FF3300',   // bright fire
+  ora1: '#FF5500',   // orange-red
+  ora2: '#FF8800',   // orange
+  yel1: '#FFCC00',   // yellow-orange
+  yel2: '#FFE533',   // bright yellow
+  blk: '#0D0D0D',
+  outline: '#0A0A0A',
+  skin: '#F4C59A',
+  hair: '#FFE030',
+  beret: '#22B5C5',
+  eye: '#18BBB0',
+  dress: '#DD1A1A',
+  sock: '#F2F2F2',
+  pink: '#FF3377',
+  gold: '#E8C000',
+};
+
+// ── Timing (24fps, 8s = 192 frames) ──
+const FPS = 24, TOTAL = 192;
+// Phase boundaries
+const PH = [0, 22, 56, 90, 122, 150, 192];
+// 0→22: black bg, single spark falls
+// 22→56: spark splits into 3 collage fragments
+// 56→90: fragments assemble into flame ball
+// 90→122: Molly silhouette rises from flame
+// 122→150: silhouette fills with collage colors
+// 150→192: full scene, particles, progress bar, 20 badge
+
+let frame = 0;
+let rng_seed = 42;
+function rng() { // deterministic pseudo-random, avoids flicker
+  rng_seed = (rng_seed * 1664525 + 1013904223) & 0xffffffff;
+  return (rng_seed >>> 0) / 0xffffffff;
+}
+
+// ── Easing ──
+function easeOut(t) { return 1 - (1-t)*(1-t); }
+function easeIn(t) { return t*t; }
+function easeInOut(t) { return t < 0.5 ? 2*t*t : 1-Math.pow(-2*t+2,2)/2; }
+function lerp(a, b, t) { return a + (b-a)*t; }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function phaseT(f, start, end) { return clamp((f - start)/(end - start), 0, 1); }
+
+// ── Paper texture helper ──
+function paperGrain(ctx, x, y, w, h, alpha = 0.05) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  const id = ctx.createImageData(w, h);
+  const d = id.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.random() > 0.5 ? 200 : 20;
+    d[i]=d[i+1]=d[i+2]=v; d[i+3]=255;
+  }
+  ctx.putImageData(id, x, y);
+  ctx.restore();
+}
+
+// ── Rough outline (hand-drawn feel) ──
+function roughStroke(ctx, pts, closed = false) {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0] + (Math.random()-0.5)*1.5, pts[0][1] + (Math.random()-0.5)*1.5);
+  for (let i = 1; i < pts.length; i++) {
+    const cx = (pts[i-1][0]+pts[i][0])/2 + (Math.random()-0.5)*2;
+    const cy = (pts[i-1][1]+pts[i][1])/2 + (Math.random()-0.5)*2;
+    ctx.quadraticCurveTo(cx, cy, pts[i][0] + (Math.random()-0.5)*1.5, pts[i][1] + (Math.random()-0.5)*1.5);
+  }
+  if (closed) ctx.closePath();
+}
+
+// ── Rounded rect ──
+function rRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+
+// ── Flame layer (wavy collage) ──
+function flameLayer(ctx, cx, cy, w, h, col, t_anim, amp = 0.13) {
+  const pts = [];
+  const N = 22;
+  // bottom corners
+  pts.push([cx - w/2, cy]);
+  pts.push([cx - w/2, cy]);
+  for (let i = 1; i < N - 1; i++) {
+    const nx = cx - w/2 + w * (i / (N-1));
+    const base = cy - h * Math.sin(Math.PI * i / (N-1));
+    const wave1 = Math.sin(i * 1.4 + t_anim * 3.5) * h * amp;
+    const wave2 = Math.sin(i * 2.8 + t_anim * 2.2) * h * amp * 0.5;
+    pts.push([nx, base + wave1 + wave2]);
+  }
+  pts.push([cx + w/2, cy]);
+  pts.push([cx + w/2, cy]);
+
+  ctx.save();
+  ctx.fillStyle = col;
+  ctx.strokeStyle = COL.outline;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i+1][0]) / 2;
+    const my = (pts[i][1] + pts[i+1][1]) / 2;
+    ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+  }
+  ctx.lineTo(pts[pts.length-1][0], pts[pts.length-1][1]);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawFlames(ctx, cx, cy, scale, anim, alpha = 1) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  flameLayer(ctx, cx, cy, 180*scale, 190*scale, COL.red1,   anim, 0.12);
+  flameLayer(ctx, cx, cy, 145*scale, 155*scale, COL.red2,   anim, 0.14);
+  flameLayer(ctx, cx, cy, 110*scale, 125*scale, COL.ora1,   anim, 0.15);
+  flameLayer(ctx, cx, cy,  80*scale,  98*scale, COL.yel1,   anim, 0.16);
+  flameLayer(ctx, cx, cy,  50*scale,  65*scale, COL.yel2,   anim, 0.18);
+  ctx.restore();
+}
+
+// ── Heart shape ──
+function heartPath(ctx, x, y, s) {
+  ctx.beginPath();
+  ctx.moveTo(x, y + s * 0.4);
+  ctx.bezierCurveTo(x - s*1.1, y - s*0.2, x - s*1.2, y + s*1.0, x, y + s*1.6);
+  ctx.bezierCurveTo(x + s*1.2, y + s*1.0, x + s*1.1, y - s*0.2, x, y + s*0.4);
+  ctx.closePath();
+}
+
+// ── MOLLY DRAWING ──
+// Based strictly on reference: yellow bob + cyan beret + big teal eyes + pout + red dress + hands on hips
+function drawMolly(ctx, cx, cy, sc, alpha, eyeHeartT, animT) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(cx, cy);
+  ctx.scale(sc, sc);
+
+  // — fire hair tips (behind everything) —
+  const htOff = Math.sin(animT * 2.8) * 3;
+  for (let s of [-1, 1]) {
+    ctx.save();
+    ctx.translate(s * 26, -88 + htOff);
+    flameLayer(ctx, 0, 0, 28, 30, COL.red1, animT * 1.5, 0.18);
+    flameLayer(ctx, 0, 0, 20, 23, COL.ora1, animT * 1.5, 0.2);
+    flameLayer(ctx, 0, 0, 13, 16, COL.yel2, animT * 1.5, 0.22);
+    ctx.restore();
+  }
+
+  // — LEGS (white socks + red shoes) —
+  // left leg
+  ctx.fillStyle = COL.sock; ctx.strokeStyle = COL.outline; ctx.lineWidth = 2;
+  rRect(ctx, -22, 50, 16, 24, 5); ctx.fill(); ctx.stroke();
+  // right leg
+  rRect(ctx, 6, 50, 16, 24, 5); ctx.fill(); ctx.stroke();
+  // left shoe
+  ctx.fillStyle = COL.dress;
+  ctx.beginPath();
+  ctx.ellipse(-14, 77, 16, 9, -0.12, 0, Math.PI*2);
+  ctx.fill(); ctx.stroke();
+  // right shoe
+  ctx.beginPath();
+  ctx.ellipse(14, 77, 16, 9, 0.12, 0, Math.PI*2);
+  ctx.fill(); ctx.stroke();
+  // shoe strap highlight
+  for (let sx of [-14, 14]) {
+    ctx.strokeStyle = '#FF5555'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(sx-8, 75); ctx.lineTo(sx+8, 75); ctx.stroke();
+  }
+
+  // — BODY (red dress) —
+  ctx.strokeStyle = COL.outline; ctx.lineWidth = 3;
+  // dress flare
+  ctx.fillStyle = COL.dress;
+  ctx.beginPath();
+  ctx.moveTo(-34, 10); ctx.lineTo(34, 10);
+  ctx.lineTo(38, 55); ctx.lineTo(-38, 55);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // bodice
+  ctx.fillStyle = COL.dress;
+  rRect(ctx, -28, -12, 56, 26, 8); ctx.fill(); ctx.stroke();
+  // white collar
+  ctx.fillStyle = '#F8F8F8'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(0, -12, 16, 10, 0, 0, Math.PI*2);
+  ctx.fill(); ctx.stroke();
+  // white button
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath(); ctx.arc(0, 8, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  // dress texture lines (marker strokes)
+  ctx.save();
+  ctx.globalAlpha = 0.12; ctx.strokeStyle = COL.red1; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(-20, 15); ctx.lineTo(-25, 50); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(10, 15); ctx.lineTo(15, 50); ctx.stroke();
+  ctx.restore();
+
+  // — ARMS (hands on hips) —
+  ctx.fillStyle = COL.skin; ctx.strokeStyle = COL.outline; ctx.lineWidth = 2.5;
+  // left arm
+  ctx.beginPath();
+  ctx.moveTo(-28, -5);
+  ctx.quadraticCurveTo(-52, 10, -44, 38);
+  ctx.quadraticCurveTo(-36, 38, -32, 20);
+  ctx.quadraticCurveTo(-28, 10, -28, -5);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // right arm
+  ctx.beginPath();
+  ctx.moveTo(28, -5);
+  ctx.quadraticCurveTo(52, 10, 44, 38);
+  ctx.quadraticCurveTo(36, 38, 32, 20);
+  ctx.quadraticCurveTo(28, 10, 28, -5);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // fists
+  for (let s of [-1, 1]) {
+    ctx.fillStyle = COL.skin;
+    ctx.beginPath(); ctx.ellipse(s*44, 35, 7, 6, s*0.3, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  }
+
+  // — NECK —
+  ctx.fillStyle = COL.skin; ctx.lineWidth = 2;
+  rRect(ctx, -9, -30, 18, 20, 4); ctx.fill(); ctx.stroke();
+
+  // — HEAD (big round) —
+  ctx.fillStyle = COL.skin; ctx.strokeStyle = COL.outline; ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.ellipse(0, -68, 46, 44, 0, 0, Math.PI*2);
+  ctx.fill(); ctx.stroke();
+
+  // — HAIR (yellow bob) —
+  ctx.fillStyle = COL.hair; ctx.lineWidth = 3;
+  // back hair mass
+  ctx.beginPath();
+  ctx.ellipse(0, -62, 50, 46, 0, 0, Math.PI*2);
+  ctx.fill(); ctx.stroke();
+  // front fringe
+  ctx.beginPath();
+  ctx.moveTo(-46, -70);
+  ctx.quadraticCurveTo(-42, -120, -15, -114);
+  ctx.quadraticCurveTo(-5,  -122, 0, -114);
+  ctx.quadraticCurveTo(12,  -120, 22, -110);
+  ctx.quadraticCurveTo(38,  -108, 44, -80);
+  ctx.quadraticCurveTo(44,  -70, 44, -68);
+  ctx.lineTo(46, -60);
+  ctx.quadraticCurveTo(30, -75, 0, -76);
+  ctx.quadraticCurveTo(-28, -75, -46, -60);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // hair highlight
+  ctx.save();
+  ctx.globalAlpha = 0.18; ctx.fillStyle = '#FFF8C0';
+  ctx.beginPath();
+  ctx.ellipse(-8, -88, 14, 8, -0.5, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // — BERET (cyan) —
+  ctx.fillStyle = COL.beret; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(5, -103, 36, 16, -0.1, 0, Math.PI*2);
+  ctx.fill(); ctx.stroke();
+  // beret button
+  ctx.fillStyle = '#1A9BAB';
+  ctx.beginPath(); ctx.arc(12, -117, 5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  // beret highlight
+  ctx.save(); ctx.globalAlpha = 0.2; ctx.fillStyle = '#88EEFF';
+  ctx.beginPath(); ctx.ellipse(-5, -108, 18, 8, -0.2, 0, Math.PI);
+  ctx.fill(); ctx.restore();
+
+  // — EYES —
+  for (let s of [-1, 1]) {
+    const ex = s * 16, ey = -68;
+    // white
+    ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = COL.outline; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(ex, ey, 11, 13, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+    // iris
+    ctx.fillStyle = COL.eye;
+    ctx.beginPath(); ctx.ellipse(ex, ey+1, 8, 10, 0, 0, Math.PI*2); ctx.fill();
+    // pupil
+    ctx.fillStyle = '#0A0A0A';
+    ctx.beginPath(); ctx.ellipse(ex, ey+2, 4, 5, 0, 0, Math.PI*2); ctx.fill();
+    // eye highlight
+    ctx.fillStyle = '#FFF';
+    ctx.beginPath(); ctx.ellipse(ex+2, ey-3, 2.5, 2, 0, 0, Math.PI*2); ctx.fill();
+    // eye flame heart overlay
+    if (eyeHeartT > 0) {
+      ctx.save(); ctx.globalAlpha = eyeHeartT * 0.9;
+      ctx.fillStyle = COL.red3; ctx.strokeStyle = 'transparent';
+      ctx.save(); ctx.translate(ex, ey+4); ctx.scale(0.5, 0.5);
+      heartPath(ctx, 0, 0, 6); ctx.fill();
+      ctx.restore();
+      ctx.restore();
+    }
+    // lashes (hand-drawn)
+    ctx.strokeStyle = COL.outline; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    const lashCount = 4;
+    for (let l = 0; l < lashCount; l++) {
+      const lx = ex + (l - (lashCount-1)/2) * 4.5;
+      const ly = ey - 12;
+      ctx.beginPath(); ctx.moveTo(lx, ly);
+      ctx.lineTo(lx + (l-1.5)*0.8, ly - 5 - (l===1||l===2 ? 2.5 : 0));
+      ctx.stroke();
+    }
+    // cheek freckle mark (like ref)
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(ex + s*10, ey+7); ctx.lineTo(ex + s*14, ey+9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ex + s*10, ey+12); ctx.lineTo(ex + s*14, ey+11);
+    ctx.stroke();
+  }
+
+  // — NOSE —
+  ctx.fillStyle = '#E09A75'; ctx.strokeStyle = COL.outline; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(0, -52, 6, 5, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+  // — POUTY MOUTH —
+  ctx.fillStyle = '#D97070'; ctx.strokeStyle = COL.outline; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(0, -40, 10, 7, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  // upper lip dip
+  ctx.strokeStyle = COL.outline; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(-8, -42); ctx.quadraticCurveTo(0, -46, 8, -42);
+  ctx.stroke();
+
+  // — BLUSH —
+  ctx.save(); ctx.globalAlpha = 0.3;
+  ctx.fillStyle = '#F08080';
+  ctx.beginPath(); ctx.ellipse(-28, -57, 11, 6, 0, 0, Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(28, -57, 11, 6, 0, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  ctx.restore(); // end molly
+}
+
+// ── Collage Fragment ──
+function collageFragment(ctx, cx, cy, rot, col, w, h) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.fillStyle = col;
+  ctx.strokeStyle = COL.outline;
+  ctx.lineWidth = 3;
+  // torn paper polygon
+  const pts = [
+    [-w/2 + 2,   -h/2 - 3],
+    [w/2 - 1,    -h/2 + 1],
+    [w/2 + 4,     h/2 - 3],
+    [w/2 - 5,     h/2 + 2],
+    [-w/2 + 3,    h/2 - 1],
+    [-w/2 - 4,   -h/2 + 5],
+  ];
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  // inner marker texture
+  ctx.save(); ctx.globalAlpha = 0.15; ctx.strokeStyle = '#000'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-w*0.3, -h*0.2); ctx.lineTo(w*0.3, h*0.2); ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+
+// ── Particle System ──
+const PCOUNT = 32;
+const pArr = Array.from({length: PCOUNT}, (_, i) => ({
+  x: 0, y: 0, vx: 0, vy: 0, size: 5, alpha: 1,
+  life: Math.floor(Math.random() * 50), maxLife: 40,
+  color: COL.red3, type: 0
+}));
+
+function resetParticle(p, cx, cy) {
+  const angle = Math.random() * Math.PI * 2;
+  const spd = 0.8 + Math.random() * 2;
+  p.x = cx + (Math.random()-0.5) * 80;
+  p.y = cy - 30 + (Math.random()-0.5) * 60;
+  p.vx = Math.cos(angle) * spd;
+  p.vy = -1.5 - Math.random() * 2;
+  p.size = 4 + Math.random() * 9;
+  p.alpha = 0.75 + Math.random() * 0.25;
+  p.maxLife = 35 + Math.floor(Math.random() * 30);
+  p.life = 0;
+  const cols = [COL.red3, COL.ora1, COL.yel1, COL.yel2, COL.pink, COL.gold, COL.beret];
+  p.color = cols[Math.floor(Math.random() * cols.length)];
+  p.type = Math.random() < 0.45 ? 1 : 0; // 0=spark, 1=heart
+}
+
+function updateParticle(p, cx, cy) {
+  p.life++;
+  if (p.life > p.maxLife) resetParticle(p, cx, cy);
+  p.x += p.vx; p.y += p.vy;
+  p.vx *= 0.97; p.vy *= 0.98;
+}
+
+function drawParticle(ctx, p) {
+  const t = p.life / p.maxLife;
+  const a = p.alpha * (1 - t * 0.7);
+  const s = p.size * (1 - t * 0.4);
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.fillStyle = p.color;
+  ctx.strokeStyle = COL.outline;
+  ctx.lineWidth = 1.5;
+  if (p.type === 1) {
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(s * 0.12, s * 0.12);
+    heartPath(ctx, 0, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else {
+    starPath(ctx, p.x, p.y, s * 0.5, s * 0.2, 5);
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function starPath(ctx, cx, cy, R, r, n) {
+  ctx.beginPath();
+  for (let i = 0; i < n*2; i++) {
+    const rad = i%2===0 ? R : r;
+    const a = (i/(n*2)) * Math.PI*2 - Math.PI/2;
+    i===0 ? ctx.moveTo(cx+Math.cos(a)*rad, cy+Math.sin(a)*rad)
+           : ctx.lineTo(cx+Math.cos(a)*rad, cy+Math.sin(a)*rad);
+  }
+  ctx.closePath();
+}
+
+// ── Progress Bar ──
+function drawProgress(ctx, pct, y) {
+  const bx = BW*0.07, by = y, bw = BW*0.86, bh = 20, br = 6;
+  // bg
+  ctx.fillStyle = '#1a0000'; ctx.strokeStyle = COL.outline; ctx.lineWidth = 3;
+  rRect(ctx, bx, by, bw, bh, br); ctx.fill(); ctx.stroke();
+  // fill
+  if (pct > 0.015) {
+    const fw = (bw - 4) * pct;
+    const g = ctx.createLinearGradient(bx+2, 0, bx+2+fw, 0);
+    g.addColorStop(0, COL.red1); g.addColorStop(0.4, COL.red3);
+    g.addColorStop(0.75, COL.ora1); g.addColorStop(1, COL.yel2);
+    ctx.fillStyle = g;
+    rRect(ctx, bx+2, by+2, fw, bh-4, br-1);
+    ctx.fill();
+    // torn edge dashes
+    ctx.save(); ctx.strokeStyle = COL.yel1; ctx.lineWidth = 1; ctx.setLineDash([3,4]);
+    rRect(ctx, bx+2, by+2, fw, bh-4, br-1); ctx.stroke();
+    ctx.setLineDash([]); ctx.restore();
+  }
+  // label
+  const label = Math.floor(pct * 100) + '%';
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF'; ctx.strokeStyle = COL.outline;
+  ctx.lineWidth = 3; ctx.font = 'bold 11px "Arial Black", Arial';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.strokeText(label, bx + bw/2, by + bh/2);
+  ctx.fillText(label, bx + bw/2, by + bh/2);
+  ctx.restore();
+}
+
+// ── "20" Badge ──
+function draw20Badge(ctx, cx, cy, jump) {
+  ctx.save();
+  ctx.translate(cx, cy + jump);
+  // badge bg
+  ctx.fillStyle = COL.red2; ctx.strokeStyle = COL.outline; ctx.lineWidth = 3;
+  rRect(ctx, -24, -19, 48, 34, 6); ctx.fill(); ctx.stroke();
+  // yellow border
+  ctx.strokeStyle = COL.yel1; ctx.lineWidth = 1.5; ctx.setLineDash([2,3]);
+  rRect(ctx, -21, -16, 42, 28, 5); ctx.stroke(); ctx.setLineDash([]);
+  // number
+  ctx.fillStyle = COL.yel2; ctx.strokeStyle = COL.outline;
+  ctx.lineWidth = 3.5; ctx.font = 'bold 24px "Arial Black", Arial';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.strokeText('20', 0, 2); ctx.fillText('20', 0, 2);
+  ctx.restore();
+}
+
+// ── Main render ──
+function render() {
+  const tf = frame % TOTAL;
+  const anim = frame / FPS; // continuous anim time (seconds)
+  rng_seed = 42 + tf * 7; // per-frame deterministic seed
+
+  ctx.fillStyle = COL.bg;
+  ctx.fillRect(0, 0, BW, BH);
+
+  // Safe area
+  const ST = BH * 0.10, SB = BH * 0.90;
+  const CX = BW / 2, CY = ST + (SB - ST) * 0.45;
+
+  // ── Phase 0: single ember falls ──
+  if (tf < PH[1]) {
+    const t = phaseT(tf, PH[0], PH[1]);
+    const ex = CX + Math.sin(t * Math.PI * 3) * 10;
+    const ey = ST + t * (SB - ST) * 0.38;
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(t * Math.PI * 4);
+    // glow
+    const g = ctx.createRadialGradient(0,0,0,0,0,30);
+    g.addColorStop(0, 'rgba(255,80,0,0.5)');
+    g.addColorStop(1, 'rgba(255,80,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0,0,30,0,Math.PI*2); ctx.fill();
+    // star ember
+    ctx.fillStyle = COL.red3; ctx.strokeStyle = COL.outline; ctx.lineWidth = 2.5;
+    starPath(ctx, 0, 0, 13, 5.5, 5); ctx.fill(); ctx.stroke();
+    // inner bright
+    ctx.fillStyle = COL.yel2;
+    starPath(ctx, 0, 0, 6, 2.5, 5); ctx.fill();
+    ctx.restore();
+  }
+
+  // ── Phase 1: split into 3 fragments ──
+  if (tf >= PH[1] && tf < PH[2]) {
+    const t = phaseT(tf, PH[1], PH[2]);
+    const et = easeOut(t);
+    const baseY = ST + (SB-ST) * 0.38;
+    const frags = [
+      { tx: -58 * et, ty: -28 * et, rot: et * 0.7, col: COL.red2,  w:36, h:28 },
+      { tx:  3  * et, ty:  22 * et, rot: -et * 0.4, col: COL.ora1, w:32, h:26 },
+      { tx:  52 * et, ty: -18 * et, rot: et * 1.1,  col: COL.yel1, w:28, h:22 },
+    ];
+    frags.forEach(f => {
+      collageFragment(ctx, CX + f.tx, baseY + f.ty, f.rot, f.col, f.w, f.h);
+    });
+    // trails
+    ctx.save(); ctx.globalAlpha = 0.3;
+    for (let i = 0; i < 5; i++) {
+      const pt = Math.max(0, t - i * 0.05);
+      const pey = baseY - 8 * i;
+      ctx.fillStyle = COL.red3;
+      ctx.beginPath(); ctx.arc(CX + Math.sin(pt*10)*5, pey, 3-i*0.4, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ── Phase 2: fragments assemble → flame ball ──
+  if (tf >= PH[2] && tf < PH[3]) {
+    const t = phaseT(tf, PH[2], PH[3]);
+    const et = easeInOut(t);
+    const sc = 0.35 + et * 0.65;
+    const fAlpha = 0.5 + et * 0.5;
+    drawFlames(ctx, CX, CY + 45, sc, anim, fAlpha);
+    // fragments converging (fade out at t>0.5)
+    if (t < 0.65) {
+      const ft = 1 - t / 0.65;
+      const fA = ft * 0.8;
+      const baseY = ST + (SB-ST) * 0.38;
+      const frags = [
+        { sx: -58, sy: -28, rot: 0.7,  col: COL.red2,  w:36, h:28 },
+        { sx:   3, sy:  22, rot: -0.4, col: COL.ora1,  w:32, h:26 },
+        { sx:  52, sy: -18, rot: 1.1,  col: COL.yel1,  w:28, h:22 },
+      ];
+      frags.forEach(f => {
+        const fx = lerp(CX + f.sx, CX, et);
+        const fy = lerp(baseY + f.sy, CY + 45, et);
+        const fr = lerp(f.rot, 0, et);
+        ctx.save(); ctx.globalAlpha = fA;
+        collageFragment(ctx, fx, fy, fr, f.col, f.w, f.h);
+        ctx.restore();
+      });
+    }
+  }
+
+  // ── Phase 3+: full flames always ──
+  if (tf >= PH[3]) {
+    const fAlpha = tf >= PH[3] && tf < PH[4] ? 0.7 + phaseT(tf, PH[3], PH[4]) * 0.3 : 1;
+    drawFlames(ctx, CX, CY + 45, 1, anim, fAlpha);
+  }
+
+  // ── Phase 3: silhouette rises ──
+  if (tf >= PH[3] && tf < PH[4]) {
+    const t = phaseT(tf, PH[3], PH[4]);
+    const et = easeOut(t);
+    const silAlpha = et * 0.65;
+    const riseOff = (1 - et) * 30;
+    ctx.save();
+    ctx.globalAlpha = silAlpha;
+    ctx.filter = 'brightness(0) saturate(0)';
+    drawMolly(ctx, CX, CY + riseOff, 1, 1, 0, anim);
+    ctx.filter = 'none';
+    ctx.restore();
+  }
+
+  // ── Phase 4: silhouette fills with color ──
+  if (tf >= PH[4] && tf < PH[5]) {
+    const t = phaseT(tf, PH[4], PH[5]);
+    const et = easeInOut(t);
+    const silA = Math.max(0, (1-et) * 0.5);
+    const colA = easeOut(Math.min(1, et * 1.3));
+    if (silA > 0) {
+      ctx.save(); ctx.globalAlpha = silA;
+      ctx.filter = 'brightness(0)';
+      drawMolly(ctx, CX, CY, 1, 1, 0, anim);
+      ctx.filter = 'none'; ctx.restore();
+    }
+    drawMolly(ctx, CX, CY, 1, colA, et * 0.4, anim);
+    // "20" badge emerges
+    if (t > 0.4) {
+      const bA = (t - 0.4) / 0.6;
+      ctx.save(); ctx.globalAlpha = bA;
+      const jump = Math.sin(anim * 3) * 3;
+      draw20Badge(ctx, CX + 64, CY - 152, jump);
+      ctx.restore();
+    }
+  }
+
+  // ── Phase 5: full scene ──
+  if (tf >= PH[5]) {
+    const t = phaseT(tf, PH[5], PH[6]);
+    const eyeHt = 0.6 + Math.sin(anim * 3.2) * 0.32;
+    drawMolly(ctx, CX, CY, 1, 1, eyeHt, anim);
+    const jump = Math.sin(anim * 3) * 3.5;
+    draw20Badge(ctx, CX + 64, CY - 152, jump);
+    // particles
+    pArr.forEach(p => {
+      updateParticle(p, CX, CY - 30);
+      drawParticle(ctx, p);
+    });
+  }
+
+  // ── Progress bar (always) ──
+  const pct = tf / TOTAL;
+  drawProgress(ctx, pct, SB - 32);
+
+  // ── Paper texture overlay ──
+  ctx.save();
+  ctx.globalAlpha = 0.045;
+  for (let i = 0; i < 200; i++) {
+    const px = Math.random() * BW, py = Math.random() * BH;
+    ctx.fillStyle = Math.random() > 0.5 ? '#fff' : '#333';
+    ctx.fillRect(px, py, 1, 1);
+  }
+  ctx.restore();
+
+  // ── Marker stroke vignette ──
+  ctx.save();
+  ctx.globalAlpha = 0.07;
+  const vg = ctx.createRadialGradient(CX, CY, BH*0.2, CX, CY, BH*0.72);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,1)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, BW, BH);
+  ctx.restore();
+
+  frame++;
+  requestAnimationFrame(render);
+}
+
+// init particles
+const CX0 = BW/2, CY0 = BH*0.10 + BH*0.80*0.45;
+pArr.forEach((p, i) => {
+  resetParticle(p, CX0, CY0);
+  p.life = Math.floor(Math.random() * p.maxLife);
+});
+
+render();
+</script>
+</body>
+</html>

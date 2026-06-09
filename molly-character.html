@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>Angry Molly — Premium Character</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background: radial-gradient(ellipse at center, #2a2a3e 0%, #0a0a0a 100%);
+  display:flex; flex-direction:column; align-items:center;
+  justify-content:center; min-height:100vh; gap:20px;
+  font-family: 'Arial Black', Arial, sans-serif;
+}
+#wrap { position:relative; display:inline-block; }
+canvas { display:block; border-radius:12px; box-shadow:0 16px 60px rgba(0,0,0,0.8); }
+.controls { display:flex; gap:12px; align-items:center; }
+.btn {
+  padding:12px 32px; background:linear-gradient(135deg,#E82020,#FF5555);
+  color:#fff; border:none; border-radius:10px; font-size:15px;
+  font-weight:900; cursor:pointer; letter-spacing:1px;
+  box-shadow:0 4px 15px rgba(232,32,32,0.4);
+  transition:transform 0.1s;
+}
+.btn:hover { transform:scale(1.04); }
+.info { color:#888; font-size:12px; text-align:center; line-height:1.7; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+</div>
+<div class="controls">
+  <button class="btn" onclick="exportPNG()">⬇ 导出 PNG (透明背景)</button>
+</div>
+<div class="info">1080 × 1920 · 竖屏 9:16 · 透明背景 · Angry Molly 正面全身</div>
+
+<script>
+// ══════════════════════════════════════════════════════
+//  ANGRY MOLLY — PREMIUM CHARACTER SHEET
+//  1080×1920, 9:16, Transparent BG, Vinyl Toy Sheen
+// ══════════════════════════════════════════════════════
+const W = 1080, H = 1920;
+const cv = document.getElementById('c');
+const cx = cv.getContext('2d');
+cv.width = W; cv.height = H;
+
+// Responsive display scale
+const ds = Math.min(window.innerWidth * 0.82 / W, window.innerHeight * 0.88 / H);
+cv.style.width  = (W * ds) + 'px';
+cv.style.height = (H * ds) + 'px';
+
+// Unit
+const U = H / 19.2; // = 100 at H=1920
+
+function u(n) { return n * U / 100; }
+
+// ─── COLORS ───────────────────────────────────────────
+const C = {
+  // Skin
+  skinH : '#FAE5CE', skin : '#F4C59A', skinS : '#DFA070', skinD : '#C87848',
+  // Hair — bright yellow
+  hairH : '#FFF5A8', hair : '#FFE030', hairS : '#D4B800', hairD : '#A88E00',
+  // Beret — teal/cyan
+  berH  : '#A0EEFF', ber  : '#22B8CC', berS  : '#1590A0', berD  : '#0E6878',
+  // Dress — vivid red
+  drsH  : '#FF8888', drs  : '#E82020', drsS  : '#B80000', drsD  : '#7A0000',
+  // Collar / undies / socks — white
+  whi   : '#FFFFFF', whiS : '#E8E8E8', whiD  : '#C8C8C8',
+  // Shoes — red
+  shoH  : '#FF6060', sho  : '#E82020', shoS  : '#A00000',
+  // Eyes
+  eyeW  : '#FFFFFF', irsH : '#88EEE0', irs  : '#18BCAC', irsS : '#0D8070',
+  pup   : '#0A0A0A',
+  // Lips
+  lipH  : '#FFA0A8', lip  : '#E86080', lipS  : '#B03050',
+  // Outline
+  ink   : '#0C0C0C',
+  // Blush
+  blush : 'rgba(235,110,100,0.32)',
+};
+
+// ─── HELPERS ──────────────────────────────────────────
+function lg(x0,y0,x1,y1,...stops) {
+  const g = cx.createLinearGradient(x0,y0,x1,y1);
+  stops.forEach(([t,c]) => g.addColorStop(t,c));
+  return g;
+}
+function rg(ax,ay,r0, bx,by,r1,...stops) {
+  const g = cx.createRadialGradient(ax,ay,r0,bx,by,r1);
+  stops.forEach(([t,c]) => g.addColorStop(t,c));
+  return g;
+}
+function el(ox,oy,rx,ry,rot=0) {
+  cx.beginPath(); cx.ellipse(ox,oy,rx,ry,rot,0,Math.PI*2);
+}
+function rrect(x,y,w,h,r) {
+  cx.beginPath();
+  cx.moveTo(x+r,y); cx.arcTo(x+w,y,x+w,y+h,r);
+  cx.arcTo(x+w,y+h,x,y+h,r); cx.arcTo(x,y+h,x,y,r);
+  cx.arcTo(x,y,x+w,y,r); cx.closePath();
+}
+function ink(lw=4) { cx.strokeStyle=C.ink; cx.lineWidth=u(lw); cx.stroke(); }
+function fi(style) { cx.fillStyle=style; cx.fill(); }
+
+// Character pivot
+const PX = W/2, PY = H*0.89; // feet bottom
+
+cx.save();
+cx.translate(PX, PY);
+
+// ════════════════════════════════════════════════
+//  Draw order (back to front)
+// ════════════════════════════════════════════════
+
+draw();
+
+function draw() {
+  cx.clearRect(-PX,-PY,W,H);
+
+  // slight tilt (body naturally forward)
+  cx.save();
+  cx.rotate(0.008);
+
+  // 1. Underskirt ruffle
+  drawUndies();
+  // 2. Legs + socks
+  drawLegs();
+  // 3. Shoes
+  drawShoes();
+  // 4. Dress
+  drawDress();
+  // 5. Arms
+  drawArms();
+  // 6. Neck
+  drawNeck();
+  // 7. Hair back
+  drawHairBack();
+  // 8. Head
+  drawHead();
+  // 9. Hair front
+  drawHairFront();
+  // 10. Beret
+  drawBeret();
+  // 11. Face details
+  drawFace();
+
+  cx.restore();
+}
+
+// ─────────────────────────────────────────────────────
+// UNDIES (white ruffle hem peeking below dress)
+// ─────────────────────────────────────────────────────
+function drawUndies() {
+  const top = u(-258), w2 = u(185);
+  cx.save();
+  const scallops = 16;
+  const sw = (w2*2) / scallops;
+  cx.beginPath();
+  cx.moveTo(-w2, top);
+  for (let i=0;i<scallops;i++) {
+    const sx = -w2 + i*sw;
+    cx.bezierCurveTo(sx+sw*0.2, top+u(60), sx+sw*0.8, top+u(60), sx+sw, top);
+  }
+  cx.lineTo(w2, top+u(4));
+  cx.lineTo(-w2, top+u(4));
+  cx.closePath();
+  fi(lg(0,top,0,top+u(55), [0,C.whi],[0.5,'#F8F8F8'],[1,C.whiD]));
+  ink(4); cx.restore();
+}
+
+// ─────────────────────────────────────────────────────
+// LEGS (white socks)
+// ─────────────────────────────────────────────────────
+function drawLegs() {
+  for (let s of [-1,1]) {
+    cx.save();
+    const lx = s*u(75);
+    const ty = u(-368), boty = u(-14);
+    const lw = u(80), lh = boty-ty;
+    // sock body
+    rrect(lx-lw/2, ty, lw, lh, u(20));
+    fi(lg(lx-lw/2,0,lx+lw/2,0,
+      [0,C.whiD],[0.2,C.whi],[0.6,C.whi],[0.85,C.whiS],[1,C.whiD]));
+    ink(4.5);
+    // top band
+    cx.save();
+    rrect(lx-lw/2-u(5), ty, lw+u(10), u(28), u(10));
+    fi(lg(lx-lw/2-u(5),0,lx+lw/2+u(5),0,[0,C.whiD],[0.4,C.whi],[0.6,C.whi],[1,C.whiD]));
+    ink(3.5); cx.restore();
+    // sock highlight
+    cx.save(); cx.globalAlpha=0.35;
+    el(lx+lw*0.12, ty+lh*0.28, lw*0.16, lh*0.15);
+    fi('#FFFFFF'); cx.restore();
+    cx.restore();
+  }
+}
+
+// ─────────────────────────────────────────────────────
+// SHOES (red Mary Jane)
+// ─────────────────────────────────────────────────────
+function drawShoes() {
+  for (let s of [-1,1]) {
+    cx.save();
+    const sx = s*u(75), sy = u(-14);
+    // shadow
+    el(sx+s*u(5), sy+u(10), u(115), u(22));
+    fi('rgba(0,0,0,0.28)');
+    // main shoe — teardrop shape
+    cx.beginPath();
+    cx.moveTo(sx-u(105), sy-u(8));
+    cx.bezierCurveTo(sx-u(115),sy-u(35), sx-u(45),sy-u(52), sx,sy-u(52));
+    cx.bezierCurveTo(sx+u(45),sy-u(52), sx+u(115),sy-u(35), sx+u(115),sy-u(5));
+    cx.bezierCurveTo(sx+u(115),sy+u(18), sx+u(60),sy+u(28), sx,sy+u(28));
+    cx.bezierCurveTo(sx-u(60),sy+u(28), sx-u(105),sy+u(18), sx-u(105),sy-u(8));
+    cx.closePath();
+    fi(lg(sx-u(100),sy-u(50), sx+u(100),sy+u(20),
+      [0,C.drsS],[0.15,C.drs],[0.45,C.drsH],[0.6,C.drs],[0.85,C.drs],[1,C.drsS]));
+    ink(5.5);
+    // strap
+    cx.save();
+    rrect(sx-u(38),sy-u(58),u(76),u(18),u(7));
+    fi(lg(sx-u(38),0,sx+u(38),0,[0,C.drsS],[0.3,C.drs],[0.7,C.drs],[1,C.drsS]));
+    ink(4); cx.restore();
+    // buckle
+    cx.save();
+    rrect(sx-u(20),sy-u(56),u(40),u(14),u(6));
+    fi(lg(sx-u(20),0,sx+u(20),0,[0,C.whiD],[0.4,C.whi],[0.6,C.whi],[1,C.whiD]));
+    ink(3.5); cx.restore();
+    // shoe highlight
+    cx.save(); cx.globalAlpha=0.5;
+    const shg = rg(sx-u(42),sy-u(28),0, sx-u(42),sy-u(28),u(55),
+      [0,'rgba(255,255,255,0.75)'],[1,'rgba(255,255,255,0)']);
+    el(sx-u(40),sy-u(22),u(48),u(24));
+    fi(shg); cx.restore();
+    cx.restore();
+  }
+}
+
+// ─────────────────────────────────────────────────────
+// DRESS
+// ─────────────────────────────────────────────────────
+function drawDress() {
+  const TY = u(-1248); // top of bodice
+  const WY = u(-590);  // waist
+  const HY = u(-280);  // hem
+  const TW = u(360);   // top width
+  const WW = u(320);   // waist width
+  const HW = u(540);   // hem width
+
+  cx.save();
+  // Dress silhouette
+  cx.beginPath();
+  cx.moveTo(-TW/2, TY+u(50));
+  // shoulder curves
+  cx.bezierCurveTo(-TW/2-u(15),TY, -TW/2+u(60),TY, -TW/2+u(130),TY);
+  cx.lineTo(TW/2-u(130),TY);
+  cx.bezierCurveTo(TW/2-u(60),TY, TW/2+u(15),TY, TW/2,TY+u(50));
+  // right side
+  cx.bezierCurveTo(TW/2+u(20),WY-u(150), WW/2+u(25),WY, WW/2,WY);
+  // hem flare right
+  cx.bezierCurveTo(WW/2+u(35),WY+u(120), HW/2+u(30),HY-u(80), HW/2,HY);
+  cx.lineTo(-HW/2,HY);
+  // hem flare left
+  cx.bezierCurveTo(-HW/2-u(30),HY-u(80), -WW/2-u(35),WY+u(120), -WW/2,WY);
+  // left side
+  cx.bezierCurveTo(-WW/2-u(25),WY, -TW/2-u(20),WY-u(150), -TW/2,TY+u(50));
+  cx.closePath();
+
+  fi(lg(-HW/2-u(30),0, HW/2+u(30),0,
+    [0,C.drsD],[0.08,C.drsS],[0.2,C.drs],[0.42,C.drsH],
+    [0.5,C.drs],[0.78,C.drs],[0.92,C.drsS],[1,C.drsD]));
+  ink(6);
+
+  // Dress highlight blob — center left
+  cx.save(); cx.globalAlpha=0.22;
+  const dhg = rg(-TW*0.2,TY+u(80),0, -TW*0.2,TY+u(80),u(350),
+    [0,'rgba(255,255,255,1)'],[0.4,'rgba(255,255,255,0.5)'],[1,'rgba(255,255,255,0)']);
+  el(-TW*0.2, TY+u(180), u(120), u(280));
+  fi(dhg); cx.restore();
+
+  // Hem highlight
+  cx.save(); cx.globalAlpha=0.18;
+  el(0, HY-u(30), HW*0.35, u(35));
+  fi('rgba(255,180,180,0.8)'); cx.restore();
+
+  cx.restore();
+
+  // Collar
+  drawCollar(TY);
+  // Button
+  drawButton(TY);
+}
+
+function drawCollar(TY) {
+  cx.save();
+  const cY = TY + u(30);
+  for (let s of [-1,1]) {
+    cx.beginPath();
+    const ox = s*u(10);
+    cx.moveTo(ox, cY+u(12));
+    // flap outward
+    cx.bezierCurveTo(ox+s*u(65),cY-u(18), ox+s*u(155),cY+u(55), ox+s*u(130),cY+u(130));
+    cx.bezierCurveTo(ox+s*u(90),cY+u(185), ox+s*u(30),cY+u(165), ox,cY+u(12));
+    cx.closePath();
+    fi(lg(0,cY, s*u(155),cY+u(130),
+      [0,C.whi],[0.4,'#F8F8F8'],[0.8,C.whiS],[1,C.whiD]));
+    ink(5);
+    // collar shine
+    cx.save(); cx.globalAlpha=0.45;
+    el(ox+s*u(40),cY+u(38), u(28),u(18), s*0.5);
+    fi('rgba(255,255,255,0.8)'); cx.restore();
+  }
+  cx.restore();
+}
+
+function drawButton(TY) {
+  const bY = TY + u(148);
+  cx.save();
+  // shadow
+  el(u(5), bY+u(6), u(46), u(46));
+  fi('rgba(0,0,0,0.20)');
+  // body
+  const bg = rg(-u(18),bY-u(18),0, 0,bY,u(50),
+    [0,C.whi],[0.5,'#F0F0F0'],[1,C.whiD]);
+  el(0,bY,u(44),u(44)); fi(bg); ink(5.5);
+  // 4 thread holes
+  cx.fillStyle = C.whiD;
+  for (let a=0;a<4;a++) {
+    const ang=(a/4)*Math.PI*2;
+    el(Math.cos(ang)*u(14), bY+Math.sin(ang)*u(14), u(7),u(7));
+    cx.fill();
+  }
+  cx.restore();
+}
+
+// ─────────────────────────────────────────────────────
+// ARMS — hands on hips
+// ─────────────────────────────────────────────────────
+function drawArms() {
+  const TY = u(-1248);
+  const WY = u(-590);
+  const TW = u(360);
+  const WW = u(320);
+
+  for (let s of [-1,1]) {
+    cx.save();
+    const ax0 = s * (TW/2 + u(10));
+    const ay0 = TY + u(95);
+    // arm path
+    cx.beginPath();
+    cx.moveTo(ax0, ay0);
+    cx.bezierCurveTo(ax0 + s*u(100), ay0 + u(80),
+                     ax0 + s*u(148), ay0 + u(230),
+                     ax0 + s*u(130), WY + u(80));
+    cx.bezierCurveTo(ax0 + s*u(112), WY + u(155),
+                     ax0 + s*u(60),  WY + u(165),
+                     ax0,            WY + u(120));
+    cx.bezierCurveTo(ax0 - s*u(25),  WY + u(60),
+                     ax0 - s*u(20),  ay0 + u(140),
+                     ax0,            ay0);
+    cx.closePath();
+    const ag = lg(ax0-s*u(80),0, ax0+s*u(80),0,
+      [0, s===-1?C.skinS:C.skinH],
+      [0.35, C.skin],[0.65,C.skin],
+      [1, s===-1?C.skinH:C.skinS]);
+    fi(ag); ink(5.5);
+    // arm highlight
+    cx.save(); cx.globalAlpha=0.30;
+    el(ax0+s*u(55), ay0+u(130), u(30),u(95), s*0.4);
+    fi('rgba(255,255,255,0.9)'); cx.restore();
+    // FIST at hip
+    const hx = ax0 + s*u(135), hy = WY + u(110);
+    el(hx, hy, u(68), u(56));
+    fi(lg(hx-u(68),hy,hx+u(68),hy,
+      [0,C.skinS],[0.3,C.skin],[0.7,C.skinH],[1,C.skinS]));
+    ink(5);
+    // knuckle bumps
+    cx.lineWidth=u(4); cx.strokeStyle=C.ink;
+    for (let k=-1;k<=1;k++) {
+      cx.beginPath();
+      cx.arc(hx+k*u(18), hy-u(14), u(14), Math.PI, 0);
+      cx.stroke();
+    }
+    cx.restore();
+  }
+}
+
+// ─────────────────────────────────────────────────────
+// NECK
+// ─────────────────────────────────────────────────────
+function drawNeck() {
+  const nY = u(-1370), nH = u(130), nW = u(180);
+  cx.save();
+  rrect(-nW/2, nY, nW, nH, u(28));
+  fi(lg(-nW/2,0,nW/2,0,[0,C.skinS],[0.25,C.skin],[0.75,C.skin],[1,C.skinS]));
+  ink(5.5);
+  cx.restore();
+}
+
+// ─────────────────────────────────────────────────────
+// HEAD
+// ─────────────────────────────────────────────────────
+const HC = { x:0, y:u(-1678) }; // head center
+
+function drawHairBack() {
+  const hc = HC;
+  cx.save();
+  cx.beginPath();
+  cx.moveTo(hc.x-u(258), hc.y+u(120));
+  cx.bezierCurveTo(hc.x-u(285),hc.y-u(65), hc.x-u(265),hc.y-u(255), hc.x-u(190),hc.y-u(290));
+  cx.bezierCurveTo(hc.x-u(90), hc.y-u(330), hc.x+u(90),hc.y-u(330), hc.x+u(190),hc.y-u(290));
+  cx.bezierCurveTo(hc.x+u(265),hc.y-u(255), hc.x+u(285),hc.y-u(65), hc.x+u(258),hc.y+u(120));
+  cx.bezierCurveTo(hc.x+u(250),hc.y+u(215), hc.x+u(190),hc.y+u(255), hc.x+u(80), hc.y+u(240));
+  cx.bezierCurveTo(hc.x+u(18), hc.y+u(228), hc.x-u(18),hc.y+u(228), hc.x-u(80), hc.y+u(240));
+  cx.bezierCurveTo(hc.x-u(190),hc.y+u(255), hc.x-u(250),hc.y+u(215), hc.x-u(258),hc.y+u(120));
+  cx.closePath();
+  const hg = rg(hc.x-u(60),hc.y-u(80),0, hc.x,hc.y,u(310),
+    [0,C.hairH],[0.3,C.hair],[0.7,C.hair],[1,C.hairS]);
+  fi(hg); ink(6);
+  cx.restore();
+}
+
+function drawHead() {
+  const hc = HC;
+  cx.save();
+  el(hc.x, hc.y, u(248), u(235));
+  const hsg = rg(hc.x-u(70),hc.y-u(70),0, hc.x+u(30),hc.y+u(30),u(295),
+    [0,C.skinH],[0.45,C.skin],[0.78,C.skinS],[1,C.skinD]);
+  fi(hsg); ink(6);
+  cx.restore();
+}
+
+function drawHairFront() {
+  const hc = HC;
+  cx.save();
+  // Fringe across forehead
+  cx.beginPath();
+  cx.moveTo(hc.x-u(255), hc.y-u(100));
+  cx.bezierCurveTo(hc.x-u(272),hc.y-u(185), hc.x-u(248),hc.y-u(290), hc.x-u(160),hc.y-u(306));
+  cx.bezierCurveTo(hc.x-u(80), hc.y-u(320), hc.x-u(20),hc.y-u(325), hc.x,       hc.y-u(325));
+  cx.bezierCurveTo(hc.x+u(20), hc.y-u(325), hc.x+u(80),hc.y-u(320), hc.x+u(160),hc.y-u(306));
+  cx.bezierCurveTo(hc.x+u(248),hc.y-u(290), hc.x+u(272),hc.y-u(185), hc.x+u(255),hc.y-u(100));
+  // sweep across forehead (partial, shows skin below)
+  cx.bezierCurveTo(hc.x+u(215),hc.y-u(72), hc.x+u(110),hc.y-u(52), hc.x,hc.y-u(45));
+  cx.bezierCurveTo(hc.x-u(110),hc.y-u(52), hc.x-u(215),hc.y-u(72), hc.x-u(255),hc.y-u(100));
+  cx.closePath();
+  const hfg = rg(hc.x-u(60),hc.y-u(210),0, hc.x,hc.y-u(80),u(320),
+    [0,C.hairH],[0.3,C.hair],[0.7,C.hair],[1,C.hairS]);
+  fi(hfg); ink(5.5);
+
+  // Upward flip tips at sides
+  for (let s of [-1,1]) {
+    cx.save();
+    cx.translate(s*u(240), hc.y+u(195));
+    cx.rotate(s*0.30);
+    cx.beginPath();
+    cx.moveTo(0,0);
+    cx.bezierCurveTo(s*u(12),-u(55),  s*u(45),-u(95), s*u(58),-u(130));
+    cx.bezierCurveTo(s*u(68),-u(155), s*u(55),-u(175), s*u(28),-u(158));
+    cx.bezierCurveTo(s*u(8), -u(142), s*u(2), -u(110), 0,-u(75));
+    cx.bezierCurveTo(-s*u(5),-u(40), -s*u(14),-u(12), 0,0);
+    cx.closePath();
+    fi(rg(0,-u(70),0,0,-u(70),u(90),
+      [0,C.hairH],[0.4,C.hair],[1,C.hairS]));
+    ink(5); cx.restore();
+  }
+
+  // Hair sheen streaks
+  cx.save(); cx.globalAlpha=0.28;
+  cx.strokeStyle='#FFF8B0'; cx.lineCap='round';
+  [[hc.x-u(70),hc.y-u(315),hc.x-u(42),hc.y-u(75),u(14)],
+   [hc.x+u(50),hc.y-u(318),hc.x+u(68),hc.y-u(95),u(10)],
+   [hc.x-u(155),hc.y-u(292),hc.x-u(130),hc.y-u(110),u(8)]
+  ].forEach(([x1,y1,x2,y2,lw]) => {
+    cx.lineWidth=lw;
+    cx.beginPath(); cx.moveTo(x1,y1); cx.lineTo(x2,y2); cx.stroke();
+  });
+  cx.restore();
+  cx.restore();
+}
+
+function drawBeret() {
+  const hc = HC;
+  const bCX = hc.x + u(20), bCY = hc.y - u(278);
+  cx.save();
+  // Beret flat base
+  el(bCX, bCY, u(202), u(80), -0.06);
+  fi(lg(bCX-u(200),bCY, bCX+u(200),bCY,
+    [0,C.berD],[0.1,C.berS],[0.3,C.ber],[0.5,C.berH],[0.65,C.ber],[0.88,C.berS],[1,C.berD]));
+  ink(6);
+  // Dome
+  cx.beginPath();
+  cx.moveTo(bCX-u(200), bCY+u(2));
+  cx.bezierCurveTo(bCX-u(215),bCY-u(38), bCX-u(178),bCY-u(118), bCX-u(88),bCY-u(138));
+  cx.bezierCurveTo(bCX-u(18), bCY-u(152), bCX+u(38),bCY-u(148), bCX+u(92),bCY-u(138));
+  cx.bezierCurveTo(bCX+u(165),bCY-u(120), bCX+u(200),bCY-u(48), bCX+u(200),bCY+u(2));
+  cx.closePath();
+  const bdg = rg(bCX-u(60),bCY-u(105),0, bCX+u(20),bCY-u(30),u(240),
+    [0,C.berH],[0.25,C.ber],[0.7,C.ber],[1,C.berD]);
+  fi(bdg); ink(5.5);
+  // Beret sheen
+  cx.save(); cx.globalAlpha=0.36;
+  const bsg = rg(bCX-u(65),bCY-u(92),0, bCX-u(65),bCY-u(92),u(100),
+    [0,'rgba(160,240,255,0.85)'],[1,'rgba(160,240,255,0)']);
+  el(bCX-u(65),bCY-u(88),u(82),u(48));
+  fi(bsg); cx.restore();
+  // Knob (right)
+  const kx=bCX+u(142), ky=bCY-u(105);
+  el(kx+u(5),ky+u(6),u(26),u(26)); fi('rgba(0,0,0,0.25)');
+  const kng=rg(kx-u(8),ky-u(8),0,kx,ky,u(28),
+    [0,C.berH],[0.45,C.ber],[1,C.berD]);
+  el(kx,ky,u(26),u(26)); fi(kng); ink(4.5);
+  cx.restore();
+}
+
+// ─────────────────────────────────────────────────────
+// FACE DETAILS
+// ─────────────────────────────────────────────────────
+function drawFace() {
+  const hc = HC;
+  // Eyes
+  const eY  = hc.y + u(28);
+  const eSpX = u(118);
+  for (let s of [-1,1]) drawEye(s*eSpX, eY, s);
+  // Nose
+  drawNose(hc.x, hc.y+u(130));
+  // Mouth
+  drawMouth(hc.x, hc.y+u(220));
+  // Blush
+  cx.save(); cx.globalAlpha=0.62;
+  for (let s of [-1,1]) {
+    const bx = s*u(168), by=hc.y+u(115);
+    const bg = rg(bx,by,0,bx,by,u(78),
+      [0,'rgba(235,110,100,0.5)'],[1,'rgba(235,110,100,0)']);
+    el(bx,by,u(74),u(44)); fi(bg);
+  }
+  cx.restore();
+}
+
+function drawEye(ex, ey, side) {
+  const RX=u(66), RY=u(82);
+  cx.save(); cx.translate(ex, ey);
+  // shadow
+  el(u(4),u(8),RX+u(6),RY+u(6)); fi('rgba(0,0,0,0.16)');
+  // sclera
+  el(0,0,RX,RY);
+  fi(rg(-u(18),-u(22),0,u(8),u(8),RX*1.3,
+    [0,C.eyeW],[0.55,'#F2FAFA'],[1,'#D8EEEE']));
+  ink(5.5);
+  // iris
+  el(0,u(6),u(54),u(66));
+  fi(rg(-u(14),-u(16),0,u(6),u(8),u(58),
+    [0,C.irsH],[0.35,C.irs],[0.75,C.irs],[1,C.irsS]));
+  // limbal ring
+  cx.save(); cx.globalAlpha=0.45;
+  cx.strokeStyle=C.irsS; cx.lineWidth=u(5);
+  el(0,u(6),u(53),u(65)); cx.stroke(); cx.restore();
+  // pupil
+  el(0,u(10),u(30),u(38)); fi(C.pup);
+  // main highlight
+  el(-u(18),-u(20),u(16),u(20)); fi('rgba(255,255,255,0.95)');
+  // small highlight
+  el(u(22),-u(6),u(9),u(11)); fi('rgba(255,255,255,0.7)');
+  // top eyelid shadow
+  cx.save(); cx.globalAlpha=0.10;
+  cx.beginPath(); cx.ellipse(0,-RY*0.35,RX,RY*0.68,0,Math.PI,0); cx.closePath();
+  fi('#000000'); cx.restore();
+  // LASHES — 5 per eye, variable length
+  cx.strokeStyle=C.ink; cx.lineCap='round';
+  const lashes = [
+    {ox:-u(56), oy:-u(62), dx:-u(8),  dy:-u(52), lw:u(8)},
+    {ox:-u(32), oy:-u(78), dx:-u(4),  dy:-u(60), lw:u(8.5)},
+    {ox: 0,     oy:-u(82), dx: 0,     dy:-u(62), lw:u(9)},
+    {ox: u(32), oy:-u(78), dx: u(4),  dy:-u(60), lw:u(8.5)},
+    {ox: u(56), oy:-u(62), dx: u(8),  dy:-u(50), lw:u(7.5)},
+  ];
+  lashes.forEach(l => {
+    cx.lineWidth=l.lw;
+    cx.beginPath(); cx.moveTo(l.ox,l.oy); cx.lineTo(l.ox+l.dx,l.oy+l.dy);
+    cx.stroke();
+  });
+  // 3 cheek lines (below eye, staggered)
+  const clx = side * u(14);
+  cx.lineWidth=u(5.5); cx.lineCap='round'; cx.strokeStyle=C.ink;
+  [[u(18),u(88),u(52),u(88)],
+   [u(18),u(104),u(48),u(104)],
+   [u(18),u(120),u(40),u(120)]
+  ].forEach(([x1,y1,x2,y2]) => {
+    cx.beginPath(); cx.moveTo(x1,y1); cx.lineTo(x2,y2); cx.stroke();
+  });
+  cx.restore();
+}
+
+function drawNose(nx, ny) {
+  cx.save(); cx.translate(nx,ny);
+  // nose tip
+  el(0,0,u(36),u(28));
+  fi(rg(-u(10),-u(10),0,u(5),u(5),u(40),
+    [0,C.skinH],[0.5,C.skin],[1,C.skinS]));
+  ink(4);
+  // nostrils
+  cx.fillStyle='rgba(175,95,70,0.48)';
+  el(-u(14),u(8),u(10),u(7)); cx.fill();
+  el( u(14),u(8),u(10),u(7)); cx.fill();
+  cx.restore();
+}
+
+function drawMouth(mx, my) {
+  cx.save(); cx.translate(mx,my);
+  // upper lip
+  cx.beginPath();
+  cx.moveTo(-u(60),0);
+  cx.bezierCurveTo(-u(50),-u(42),-u(25),-u(52),0,-u(48));
+  cx.bezierCurveTo( u(25),-u(52), u(50),-u(42), u(60),0);
+  cx.bezierCurveTo( u(38),-u(14), u(22),-u(22), 0,-u(22));
+  cx.bezierCurveTo(-u(22),-u(22),-u(38),-u(14),-u(60),0);
+  cx.closePath();
+  fi(lg(0,-u(52),0,u(4),
+    [0,C.lipH],[0.4,C.lip],[1,C.lipS]));
+  ink(5);
+  // lower lip (pout)
+  cx.beginPath();
+  cx.moveTo(-u(60),0);
+  cx.bezierCurveTo(-u(68),u(35),-u(42),u(72),0,u(70));
+  cx.bezierCurveTo( u(42),u(72), u(68),u(35), u(60),0);
+  cx.bezierCurveTo( u(40),u(22), u(22),u(32), 0,u(32));
+  cx.bezierCurveTo(-u(22),u(32),-u(40),u(22),-u(60),0);
+  cx.closePath();
+  fi(lg(0,0,0,u(72),
+    [0,C.lipH],[0.3,C.lip],[0.75,C.lip],[1,C.lipS]));
+  ink(5);
+  // cupid's bow line
+  cx.beginPath();
+  cx.moveTo(-u(60),0);
+  cx.bezierCurveTo(-u(28),-u(8),u(28),-u(8),u(60),0);
+  cx.strokeStyle=C.lipS; cx.lineWidth=u(4); cx.stroke();
+  // lip highlight
+  cx.save(); cx.globalAlpha=0.5;
+  el(0,u(24),u(30),u(13));
+  fi('rgba(255,215,215,0.8)'); cx.restore();
+  cx.restore();
+}
+
+cx.restore(); // end main translate
+
+// ─────────────────────────────────────────────────────
+// EXPORT
+// ─────────────────────────────────────────────────────
+function exportPNG() {
+  // Create full-res export canvas
+  const ec = document.createElement('canvas');
+  ec.width=W; ec.height=H;
+  const ec2 = ec.getContext('2d');
+  ec2.drawImage(cv,0,0);
+  const link=document.createElement('a');
+  link.download='AngryMolly_20th_Premium.png';
+  link.href=ec.toDataURL('image/png');
+  link.click();
+}
+</script>
+</body>
+</html>
